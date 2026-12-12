@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { FileUp, X, Loader2, CheckCircle, AlertCircle, Sparkles, Trash2, FilePlus, FileText } from 'lucide-react';
 import type { CabinetType, Room } from '@/types/project';
 import { extractPlanSkuCountsFromTextItems, mergePrefinalExtractionPasses, expandGluedPrefinalItems, lockPrefinalItemsToPlanText, type ExtractedCabinetPassItem } from '@/lib/prefinalCabinetMerge';
-import { extractPrefinalCabinetPageLabelFromText, extractPrefinalUnitTypeLabelFromText, hasResidentialPrefinalUnitTypeHint, isGenericPrefinalCabinetPageLabel, resolvePrefinalCabinetTypeForPage } from '@/lib/prefinalCabinetPageLabels';
+import { extractPrefinalCabinetPageLabelFromText, extractPrefinalUnitTypeLabelFromText, hasResidentialPrefinalUnitTypeHint, isGenericPrefinalCabinetPageLabel, resolvePrefinalCabinetTypeForPage, applyPrefinalCoverType } from '@/lib/prefinalCabinetPageLabels';
 import { toast } from 'sonner';
 import { startExtraction, useExtractionJobByType, clearExtractionJob } from '@/hooks/useExtractionStore';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -38,12 +38,14 @@ export interface LabelRow {
   /** This page's own text + sheet label, so the type can be re-matched to the Unit Count names current at import time. */
   pageText?: string;
   pageRawType?: string;
+  /** Text of the title page that precedes this floor plan in the uploaded set. */
+  pageCoverText?: string;
 }
 
 interface Props {
   knownUnitTypes?: string[];
   unitType?: string;
-  onImport: (rows: Omit<LabelRow, 'selected' | 'sourceFile'>[], detectedUnitType?: string, typeOrder?: string[], typeSources?: Record<string, { pageText: string; rawType: string }>) => void;
+  onImport: (rows: Omit<LabelRow, 'selected' | 'sourceFile'>[], detectedUnitType?: string, typeOrder?: string[], typeSources?: Record<string, { pageText: string; rawType: string; coverText?: string }>) => void;
   onClose: () => void;
   prefinalPerson?: string;
   speedMode?: 'fast' | 'thorough';
@@ -830,6 +832,8 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
     };
 
     const MAX_PAGE_RETRIES = 3;
+    // Text of the most recent title page; names the floor plans that follow it.
+    let lastCoverText = '';
     for (const task of pageTasks) {
       let pageResult: any = null;
       let lastError: any = null;
@@ -854,13 +858,18 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
         const data = pageResult;
         // Title pages supply Units, never cabinet columns or placeholder rows.
         if (String(data.pageType || '').includes('title')) {
+          lastCoverText = String((data as any).pageText || '');
           onPageDone?.();
           continue;
         }
-        const resolvedPageType = String(data.unitTypeName || '').trim();
-        const resolvedTypeAliases = Array.isArray((data as any).unitTypeAliases)
-          ? (data as any).unitTypeAliases.map((value: unknown) => normalizeTypeText(String(value || ''))).filter(Boolean)
-          : [];
+        const ownPageType = String(data.unitTypeName || '').trim();
+        // A floor plan that prints no usable name takes the one on its title page.
+        const resolvedPageType = applyPrefinalCoverType(ownPageType, String((data as any).pageText || ''), lastCoverText, knownUnitTypesRef.current);
+        const resolvedTypeAliases = resolvedPageType !== ownPageType
+          ? []
+          : Array.isArray((data as any).unitTypeAliases)
+            ? (data as any).unitTypeAliases.map((value: unknown) => normalizeTypeText(String(value || ''))).filter(Boolean)
+            : [];
         const pageItems = expandGluedPrefinalItems(Array.isArray(data.items) ? data.items : []);
         const hasCabinetRows = pageItems.length > 0;
         const isCommonAreaPage = Boolean((data as any).isCommonArea);
@@ -913,6 +922,7 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
           detectedUnitType: effectiveResolvedPageType,
           pageText: pageTextRaw,
           pageRawType: String((data as any).rawUnitType || ''),
+          pageCoverText: lastCoverText,
         }));
         allRows.push(...pageRows);
 
@@ -929,8 +939,12 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
             detectedUnitType: effectiveResolvedPageType,
             pageText: pageTextRaw,
             pageRawType: String((data as any).rawUnitType || ''),
+            pageCoverText: lastCoverText,
           } as any);
         }
+        // A page with no cabinets that the reader did not flag as a title page still
+        // names the floor plans after it (only ever used when it shows a saved name).
+        if (!hasCabinetRows) lastCoverText = pageTextRaw;
       } else {
         console.warn(`Page ${task.p} of "${file.name}" failed after ${MAX_PAGE_RETRIES} attempts:`, lastError?.message);
       }
@@ -1167,10 +1181,10 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
     const selected = rows.filter(r => r.selected).map(({ selected: _, sourceFile: __, ...rest }) => rest);
     if (selected.length === 0 && typeOrder.length === 0) return;
     // First page behind each type (placeholder rows included) for import-time re-matching.
-    const typeSources: Record<string, { pageText: string; rawType: string }> = {};
+    const typeSources: Record<string, { pageText: string; rawType: string; coverText?: string }> = {};
     for (const r of rows) {
       const t = r.detectedUnitType;
-      if (t && r.pageText !== undefined && !typeSources[t]) typeSources[t] = { pageText: r.pageText, rawType: r.pageRawType || '' };
+      if (t && r.pageText !== undefined && !typeSources[t]) typeSources[t] = { pageText: r.pageText, rawType: r.pageRawType || '', coverText: r.pageCoverText };
     }
     onImport(selected, detectedUnitType ?? undefined, typeOrder.length > 0 ? typeOrder : undefined, typeSources);
   };

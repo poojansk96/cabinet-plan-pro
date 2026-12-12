@@ -156,14 +156,36 @@ export function prefinalCommonAreaPageLabel(pageText: string): string | null {
   return m[1].toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 }
 
+/** Region-less numeric type labels printed on a page ("UNIT TYPE- 39", "TYPE-1 KITCHEN"). */
+function numericTypeLabels(pageText: string): string[] {
+  const text = normalizePageText(pageText);
+  // Kitchen/unit titles are residential identities; bath-type callouts are not.
+  return [...text.matchAll(/\b(?:(?:UNIT[\s-]+)?TYPE|UNIT[\s-]+TYPE)[\s-]+(\d{1,2}(?:\s*\/\s*\d{1,2})*)(?![\d/])/g)]
+    .filter(m => !/\b(?:ADA|BATH|BATHROOM)[\s-]*$/.test(text.slice(0, m.index)))
+    .map(m => m[1].replace(/\s/g, ''));
+}
+
+/**
+ * A floor plan its own text could not place ("Unassigned") takes the type named on
+ * the title page that precedes it in the uploaded set. The title page's name must be
+ * a saved Unit Count name, and must own any numeric code the floor plan prints.
+ */
+export function applyPrefinalCoverType(own: string, pageText: string, coverText: string | undefined, knownTypes: string[]): string {
+  if (!coverText || (own && own !== 'Unassigned')) return own;
+  const cover = resolvePrefinalCabinetTypeForPage(coverText, '', knownTypes);
+  if (!cover || cover === 'Unassigned' || !knownTypes.includes(cover)) return own;
+  const printed = numericTypeLabels(pageText);
+  if (printed.length > 0) {
+    const owned = savedTypeCodes(cover);
+    if (!printed.some(code => owned.includes(code))) return own;
+  }
+  return cover;
+}
+
 export function resolvePrefinalCabinetTypeForPage(pageText: string, aiType: string, knownTypes: string[]): string {
   const printed = findSavedPrefinalTypeOnPage(pageText, knownTypes);
   if (printed) return printed;
-  const text = normalizePageText(pageText);
-  // Kitchen/unit titles are residential identities; bath-type callouts are not.
-  const numericLabels = [...text.matchAll(/\b(?:(?:UNIT[\s-]+)?TYPE|UNIT[\s-]+TYPE)[\s-]+(\d{1,2}(?:\s*\/\s*\d{1,2})*)(?![\d/])/g)]
-    .filter(m => !/\b(?:ADA|BATH|BATHROOM)[\s-]*$/.test(text.slice(0, m.index)))
-    .map(m => m[1].replace(/\s/g, ''));
+  const numericLabels = numericTypeLabels(pageText);
   const numericHits = [...new Set(numericLabels.map(code => matchPrefinalCabinetUnitType(code, knownTypes)).filter(Boolean))];
   if (numericHits.length === 1) return numericHits[0]!;
   if (numericLabels.length > 0) return 'Unassigned';

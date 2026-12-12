@@ -8,7 +8,7 @@ import StonePDFImportDialog, { type StoneExtractedRow } from './StonePDFImportDi
 import VtopPDFImportDialog, { type VtopImportRow, formatVtopSku, getVtopSidesplashItems } from './VtopPDFImportDialog';
 import { usePrefinalStore, type PrefinalStoneRow, type PrefinalVtopRow } from '@/hooks/usePrefinalStore';
 import { USCD_CATALOG_SKUS } from '@/lib/uscdPrices';
-import { matchPrefinalCabinetUnitType, resolvePrefinalCabinetTypeForPage, prefinalCommonAreaPageLabel } from '@/lib/prefinalCabinetPageLabels';
+import { matchPrefinalCabinetUnitType, resolvePrefinalCabinetTypeForPage, prefinalCommonAreaPageLabel, applyPrefinalCoverType } from '@/lib/prefinalCabinetPageLabels';
 
 interface Props {
   project: Project;
@@ -95,7 +95,7 @@ export default function PreFinalModule({ project, mode = 'prefinal' }: Props) {
   };
 
   // ── Cabinet import handler ────────────────────────────────────────────────
-  const handleCabinetImport = (rows: Omit<LabelRow, 'selected' | 'sourceFile'>[], detectedUnitType?: string, importTypeOrder?: string[], typeSources?: Record<string, { pageText: string; rawType: string }>) => {
+  const handleCabinetImport = (rows: Omit<LabelRow, 'selected' | 'sourceFile'>[], detectedUnitType?: string, importTypeOrder?: string[], typeSources?: Record<string, { pageText: string; rawType: string; coverText?: string }>) => {
     const toTypeKey = (value: string) =>
       String(value || '')
         .toUpperCase()
@@ -114,9 +114,9 @@ export default function PreFinalModule({ project, mode = 'prefinal' }: Props) {
     };
     // Re-match a page against the Unit Count names saved NOW (they may have changed
     // while cabinets were processing), using that page's own text.
-    const rematchFromPage = (resolved: string, pageText?: string, rawType?: string): string => {
+    const rematchFromPage = (resolved: string, pageText?: string, rawType?: string, coverText?: string): string => {
       if (pageText === undefined) return '';
-      const hit = resolvePrefinalCabinetTypeForPage(pageText, rawType || '', knownTypes);
+      const hit = applyPrefinalCoverType(resolvePrefinalCabinetTypeForPage(pageText, rawType || '', knownTypes), pageText, coverText, knownTypes);
       return hit && hit !== 'Unassigned' && (knownTypes.includes(hit) || hit === prefinalCommonAreaPageLabel(pageText)) ? hit : '';
     };
 
@@ -133,7 +133,7 @@ export default function PreFinalModule({ project, mode = 'prefinal' }: Props) {
       const normalizedIncoming = rawType ? normalizeUnitType(rawType) : '';
       const incomingKey = toTypeKey(normalizedIncoming);
       const knownResolved = resolveKnownType(rawType) || resolveKnownType(normalizedIncoming)
-        || rematchFromPage(rawType, row.pageText, row.pageRawType);
+        || rematchFromPage(rawType, row.pageText, row.pageRawType, row.pageCoverText);
 
       // Pre-Final cabinet uploads are user-curated FLOOR PLAN pages — every page
       // that comes back with ANY label MUST become a column, even if the label
@@ -165,7 +165,7 @@ export default function PreFinalModule({ project, mode = 'prefinal' }: Props) {
       const normalizedOrder = importTypeOrder.map(t => {
         const norm = normalizeUnitType(t);
         const src = typeSources?.[t];
-        const resolved = resolveKnownType(t) || resolveKnownType(norm) || rematchFromPage(t, src?.pageText, src?.rawType);
+        const resolved = resolveKnownType(t) || resolveKnownType(norm) || rematchFromPage(t, src?.pageText, src?.rawType, src?.coverText);
         return resolved || resolvePrefinalCabinetTypeForPage('', norm, knownTypes);
       });
 

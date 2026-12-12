@@ -10,6 +10,6 @@
 # West Front Cabinet Count
 - [x] Match unique numeric floor-plan types and Management Kitchenette to saved Unit Count names.
 - [x] Verify all 32 floor-plan text cases; 30 match, two deliberately remain ambiguous. Browser upload/import of Type 27 passed with simulated AI output; 70 type-name tests passed.
-- [x] Keep ambiguous North/South labels unassigned; user rejected cover/plan pairing.
+- [x] Ambiguous North/South labels now use the title page (user reversed the earlier independent-pages choice).
 - [x] Management Kitchenette keeps its own column; Excel type check matches by name; Costing QTY total saved value.
-- [ ] North Type 39 and South Type 1/2/34/35/36/37 floor plans print only "TYPE-39" / "TYPE-1": waiting on the user's answer about using the one leftover Unit Count name.
+- [x] Floor plans that cannot name themselves (TYPE-39, TYPE-1) take the type from their title page; all 32 West Front plans match, upload test passed.
