@@ -144,6 +144,18 @@ function letterOnlySheetCodes(pageText: string): string[] {
   return out;
 }
 
+/**
+ * Title of a common-area page that prints no residential type at all, e.g.
+ * "Management Kitchenette". Bare room words (KITCHEN, BATH) never qualify.
+ */
+export function prefinalCommonAreaPageLabel(pageText: string): string | null {
+  const text = normalizePageText(pageText);
+  if (!text || hasResidentialPrefinalUnitTypeHint(text)) return null;
+  const m = text.match(/\b((?:MANAGEMENT|COMMUNITY|LEASING|CLUBHOUSE|STAFF|OFFICE|LOUNGE|AMENITY)(?:\s+(?:ROOM|OFFICE|CENTER))?\s+KITCHENETTE)\b/);
+  if (!m) return null;
+  return m[1].toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+}
+
 export function resolvePrefinalCabinetTypeForPage(pageText: string, aiType: string, knownTypes: string[]): string {
   const printed = findSavedPrefinalTypeOnPage(pageText, knownTypes);
   if (printed) return printed;
@@ -165,6 +177,9 @@ export function resolvePrefinalCabinetTypeForPage(pageText: string, aiType: stri
       if (hit) return hit;
     }
   }
+  // A named common-area kitchenette is its own column even when Unit Count has no row for it.
+  const commonArea = prefinalCommonAreaPageLabel(pageText);
+  if (commonArea) return commonArea;
   // A project with residential types must not acquire room-name/partial-type columns.
   if (knownTypes.some(t => extractPrefinalUnitTypeLabelFromText(t) || /\bTYPE[\s-]+\d/.test(normalizePageText(t)))) return 'Unassigned';
   return raw || 'Unassigned';

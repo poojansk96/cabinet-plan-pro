@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import pages from './fixtures/prefinalWestFrontPages.json';
-import { matchPrefinalCabinetUnitType, resolvePrefinalCabinetTypeForPage } from '@/lib/prefinalCabinetPageLabels';
+import { matchPrefinalCabinetUnitType, prefinalCommonAreaPageLabel, resolvePrefinalCabinetTypeForPage } from '@/lib/prefinalCabinetPageLabels';
 const types = ['North Type 27','North Type 26','North Type 28','North Type 31','North Type 39','North Type 44','South Type 39','South Type 1/2/34/35/36/37','South Type 5/6/32','South Type 22','Management Kitchenette'];
 describe('West Front numeric cabinet type names', () => {
   for (const page of pages) {
@@ -34,5 +34,16 @@ describe('West Front numeric cabinet type names', () => {
   });
   it('does not match numeric prefixes', () => {
     expect(matchPrefinalCabinetUnitType('TYPE 2',['North Type 22'])).toBeNull();
+  });
+  it('keeps Management Kitchenette as its own column when Unit Count has no row for it', () => {
+    const text = pages.find(p => p.page === 40)!.text;
+    const residential = pages.map(p => p.type).filter(t => !/KITCHENETTE/.test(t));
+    expect(resolvePrefinalCabinetTypeForPage(text, 'Kitchenette', residential)).toBe('Management Kitchenette');
+    expect(resolvePrefinalCabinetTypeForPage(text, 'Kitchenette', [...residential, 'Management Kitchenette (S-C01)'])).toBe('Management Kitchenette (S-C01)');
+  });
+  it('never turns a residential floor plan or bare room word into a common-area column', () => {
+    for (const page of pages.filter(p => p.page !== 40)) expect(prefinalCommonAreaPageLabel(page.text)).toBeNull();
+    expect(prefinalCommonAreaPageLabel('W3336 KITCHEN MASTER BATH')).toBeNull();
+    expect(prefinalCommonAreaPageLabel('UNIT TYPE- 27 Management Kitchenette')).toBeNull();
   });
 });

@@ -572,17 +572,21 @@ export default function PreFinalSummaryModule({ project, mode = 'prefinal' }: Pr
     overallStatusCell.value = 'Type Order Check';
     overallStatusCell.font = { bold: true, italic: true, size: 8 };
     const mismatchIdx = new Set<number>();
+    const ucTypeKeys = new Set(store.unitTypes.map(t => normalizeTypeKey(t)));
+    const ucHeaderRange = `'2-Unit Count'!$${ucColLetter(5)}$4:$${ucColLetter(5 + Math.max(store.unitTypes.length, 1) - 1)}$4`;
+    const cabTypeKeys = new Set(cabTypes.map(t => normalizeTypeKey(t || '')));
+    const missingFromCabs = store.unitTypes.filter(t => !cabTypeKeys.has(normalizeTypeKey(t))).length;
     for (let i = 0; i < nTypes; i++) {
       const cell = matchRow.getCell(colTotalCabFirstType + i);
-      const ucTypeCol = ucColLetter(5 + i);
-      const ucCabType = store.unitTypes[i]; // same i in unit-count sheet
-      const isMismatch = !ucCabType || ucCabType !== cabTypes[i];
+      // Matched by NAME, not column position: a type missing from Cabinet Count
+      // must not make every later column look wrong.
+      const isMismatch = !ucTypeKeys.has(normalizeTypeKey(cabTypes[i] || ''));
       if (isMismatch) mismatchIdx.add(i);
       // Live formula so manual edits to either sheet re-evaluate the check
-      const safeCabType = (cabTypes[i] || '').replace(/"/g, '""');
+      const safeCabType = (cabTypes[i] || '').replace(/"/g, '""').replace(/([~*?])/g, '~$1');
       cell.value = {
-        formula: `IF('2-Unit Count'!${ucTypeCol}4="","MISSING",IF(EXACT('2-Unit Count'!${ucTypeCol}4,"${safeCabType}"),"OK","MISMATCH"))`,
-        result: isMismatch ? 'MISMATCH' : 'OK',
+        formula: `IF(COUNTIF(${ucHeaderRange},"${safeCabType}")>0,"OK","NOT IN UNIT COUNT")`,
+        result: isMismatch ? 'NOT IN UNIT COUNT' : 'OK',
       } as any;
       cell.alignment = { horizontal: 'center' };
       cell.font = { bold: true, size: 8, color: { argb: isMismatch ? 'FFCC0000' : 'FF008000' } };
@@ -592,13 +596,15 @@ export default function PreFinalSummaryModule({ project, mode = 'prefinal' }: Pr
       const startRef = ref(colTotalCabFirstType, matchRow.number);
       const endRef = ref(colTotalCabFirstType + nTypes - 1, matchRow.number);
       const grandCell = matchRow.getCell(colTotalCabFirstType + nTypes);
+      const typeCheckResult = mismatchIdx.size > 0 ? 'CHECK TYPES' : missingFromCabs > 0 ? `MISSING ${missingFromCabs} TYPES` : 'ALL OK';
+      const typeCheckOk = typeCheckResult === 'ALL OK';
       grandCell.value = {
-        formula: `IF(COUNTIF(${startRef}:${endRef},"OK")=${nTypes},"ALL OK","CHECK TYPES")`,
-        result: mismatchIdx.size === 0 ? 'ALL OK' : 'CHECK TYPES',
+        formula: `IF(COUNTIF(${startRef}:${endRef},"OK")<>${nTypes},"CHECK TYPES",IF(COUNTA(${ucHeaderRange})>${nTypes},"MISSING "&(COUNTA(${ucHeaderRange})-${nTypes})&" TYPES","ALL OK"))`,
+        result: typeCheckResult,
       } as any;
       grandCell.alignment = { horizontal: 'center' };
-      grandCell.font = { bold: true, size: 8, color: { argb: mismatchIdx.size === 0 ? 'FF008000' : 'FFCC0000' } };
-      grandCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: mismatchIdx.size === 0 ? 'FFE8F5E8' : 'FFFFE5E5' } };
+      grandCell.font = { bold: true, size: 8, color: { argb: typeCheckOk ? 'FF008000' : 'FFCC0000' } };
+      grandCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: typeCheckOk ? 'FFE8F5E8' : 'FFFFE5E5' } };
     }
 
     // Unit count reference row (used by formulas)
@@ -1363,6 +1369,8 @@ export default function PreFinalSummaryModule({ project, mode = 'prefinal' }: Pr
     store.unitTypes.forEach((ut, idx) => { ucTypeIndexMap[normalizeTypeKey(ut)] = idx; });
     const ucHeaderRow = 4; // Unit Count header row
 
+    // Saved (pre-recalculation) value of the QTY total, so readers that don't recalculate still see it.
+    let costQtySaved = 0;
     // Data rows per unit type
     cabTypes.forEach((t, i) => {
       const row = wsCosting.addRow([]);
@@ -1383,8 +1391,10 @@ export default function PreFinalSummaryModule({ project, mode = 'prefinal' }: Pr
       if (ucIdx !== undefined) {
         const ucTypeCol = ucColLetter(5 + ucIdx);
         setFormula(row.getCell(cc.qty), `'2-Unit Count'!${ucTypeCol}${ucTotRowNum}`, unitTypeTotal(t));
+        costQtySaved += unitTypeTotal(t);
       } else {
-        setFormula(row.getCell(cc.qty), `'3-Cabinet Count'!${ref(colTotalCabFirstType + i, unitCountRow.number)}`, 0);
+        setFormula(row.getCell(cc.qty), `'3-Cabinet Count'!${ref(colTotalCabFirstType + i, unitCountRow.number)}`, unitCountPerType[t] || 0);
+        costQtySaved += unitCountPerType[t] || 0;
       }
 
       // CABS COST per unit = sum of pricing type column for this type
@@ -1593,7 +1603,7 @@ export default function PreFinalSummaryModule({ project, mode = 'prefinal' }: Pr
     ]);
 
     summedCols.forEach(c => {
-      setFormula(costTotRow2.getCell(c), safeSumColRange(excelCol(c), costDataStart, costDataEnd), 0);
+      setFormula(costTotRow2.getCell(c), safeSumColRange(excelCol(c), costDataStart, costDataEnd), c === cc.qty ? costQtySaved : 0);
       if (dollarCols.has(c)) costTotRow2.getCell(c).numFmt = '$#,##0.00';
     });
 

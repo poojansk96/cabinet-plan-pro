@@ -8,7 +8,7 @@ import StonePDFImportDialog, { type StoneExtractedRow } from './StonePDFImportDi
 import VtopPDFImportDialog, { type VtopImportRow, formatVtopSku, getVtopSidesplashItems } from './VtopPDFImportDialog';
 import { usePrefinalStore, type PrefinalStoneRow, type PrefinalVtopRow } from '@/hooks/usePrefinalStore';
 import { USCD_CATALOG_SKUS } from '@/lib/uscdPrices';
-import { matchPrefinalCabinetUnitType, resolvePrefinalCabinetTypeForPage } from '@/lib/prefinalCabinetPageLabels';
+import { matchPrefinalCabinetUnitType, resolvePrefinalCabinetTypeForPage, prefinalCommonAreaPageLabel } from '@/lib/prefinalCabinetPageLabels';
 
 interface Props {
   project: Project;
@@ -117,7 +117,7 @@ export default function PreFinalModule({ project, mode = 'prefinal' }: Props) {
     const rematchFromPage = (resolved: string, pageText?: string, rawType?: string): string => {
       if (pageText === undefined) return '';
       const hit = resolvePrefinalCabinetTypeForPage(pageText, rawType || '', knownTypes);
-      return hit && hit !== 'Unassigned' && knownTypes.includes(hit) ? hit : '';
+      return hit && hit !== 'Unassigned' && (knownTypes.includes(hit) || hit === prefinalCommonAreaPageLabel(pageText)) ? hit : '';
     };
 
 

@@ -6,3 +6,5 @@
 - Prefinal Cabinet Count rows carry their page text so the import step re-matches each page against the Unit Count names saved at import time; names captured when the background upload started may be stale.
 - Prefinal numeric type labels match only unique saved owners (including grouped codes); missing regions never use adjacent covers and ambiguous owners remain unassigned.
 - PDF upload paths load the pdfjs-dist worker either with a `?url` import or from the CDN at `pdfjsLib.version`; never `new URL(..., import.meta.url)`, which the preview cannot resolve.
+- Prefinal common-area pages with a named kitchenette title and no residential type hint keep their own Cabinet Count column even without a Unit Count row; bare room words never do.
+- The Prefinal Excel Type Order Check matches Cabinet Count types to Unit Count headers by name, never by column position, so one missing type cannot flag the rest.
