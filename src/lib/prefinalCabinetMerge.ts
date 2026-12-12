@@ -597,6 +597,10 @@ export function classifyPrefinalSkuLabel(value: unknown): string {
   if (/^(HAW|HAWDC)\d/.test(sku)) return 'Wall';
   if (/^HCW\d/.test(sku)) return 'Wall';
   if (/^HW\d/.test(sku)) return 'Wall';
+  // Tall PANELS print a height only (TP90) or a near-zero width (TP019024); a tall cabinet
+  // prints a real width first (TP249024). Panels must not add width to toe kick.
+  if (/^TP(?:\d{2,3}|0[01]\d{4})$/.test(sku)) return 'Accessory';
+  if (/^TP\d{4,}/.test(sku)) return 'Tall';
   if (/^(T|UT|TC|PT|PTC|UC)(\d|$)/.test(sku)) return 'Tall';
   if (/^OC\d/.test(sku)) return 'Tall';
   if (/^(HALC|HAUC|HCUC|HCYC)\d/.test(sku)) return 'Tall';
@@ -615,6 +619,17 @@ export function classifyPrefinalSkuLabel(value: unknown): string {
  * added. Counts are never lowered here (a "3x" multiplier label prints once). A new or
  * raised row takes the room of the nearest label whose room is already known.
  */
+/** Without printed text to check against, the same label reported in two rooms is one cabinet read twice. */
+function collapseRoomDuplicates<T extends ExtractedCabinetPassItem>(items: T[]): T[] {
+  const best = new Map<string, T>();
+  for (const item of items) {
+    const sku = normalizePrefinalSkuLabel(item?.sku);
+    const prev = best.get(sku);
+    if (!prev || (Number(item.quantity) || 1) > (Number(prev.quantity) || 1)) best.set(sku, item);
+  }
+  return items.filter(item => best.get(normalizePrefinalSkuLabel(item?.sku)) === item);
+}
+
 export function reconcilePrefinalItemsWithPlanText<T extends ExtractedCabinetPassItem>(items: T[], textItems: PositionedPdfTextItem[]): T[] {
   if (!items.length) return items; // fixture-only pages stay empty
   // A plain floor plan prints each cabinet once, so every printed label counts, including
@@ -623,7 +638,7 @@ export function reconcilePrefinalItemsWithPlanText<T extends ExtractedCabinetPas
   const all = allSkuOccurrences(textItems);
   const printed = countOccurrences(all);
   const distinct = Object.keys(printed);
-  if (distinct.length < 3) return items;
+  if (distinct.length < 3) return collapseRoomDuplicates(items);
   const repeated = distinct.filter(sku => printed[sku] >= 2).length;
   const repeatsViews = distinct.length >= 6 && repeated / distinct.length >= 0.7;
   const occurrences = repeatsViews ? clusterPlanOccurrences(all) : all;
@@ -665,6 +680,22 @@ export function reconcilePrefinalItemsWithPlanText<T extends ExtractedCabinetPas
     const wasMissing = rows.length === 0;
     const existing = rows.reduce((sum, r) => sum + Math.max(1, Number(r.quantity) || 1), 0);
     let deficit = occs.length - existing;
+    if (deficit < 0 && rows.length > 1) {
+      // Reported in several rooms but printed fewer times: one label read into two rooms.
+      const top = rows.reduce((m, r) => Math.max(m, Math.max(1, Number(r.quantity) || 1)), 0);
+      if (top > occs.length) {
+        // A multiplier label ("3x") prints once: keep the row that carries it.
+        const keep = rows.find(r => Math.max(1, Number(r.quantity) || 1) === top);
+        for (const r of rows) if (r !== keep) r.quantity = 0;
+      } else {
+        const byRoom = new Map<string, number>();
+        for (const o of occs) byRoom.set(inferRoom(o), (byRoom.get(inferRoom(o)) ?? 0) + 1);
+        for (const r of rows) { r.quantity = byRoom.get(roomOf(r)) ?? 0; byRoom.delete(roomOf(r)); }
+        const first = rows.find(r => Number(r.quantity) > 0) ?? rows[0];
+        for (const n of byRoom.values()) first.quantity = Number(first.quantity) + n;
+      }
+      continue;
+    }
     if (deficit <= 0) continue;
 
     const printedByRoom = new Map<string, number>();
@@ -700,5 +731,7 @@ export function reconcilePrefinalItemsWithPlanText<T extends ExtractedCabinetPas
       if (rooms.size === 1) for (const o of occs) anchors.push({ ...o, room: [...rooms][0] });
     }
   }
-  return out;
+  // Labels that are not printed (added toe kick, crown) still collapse a two-room repeat.
+  const unprinted = collapseRoomDuplicates(out.filter(r => !bySku.has(normalizePrefinalSkuLabel(r.sku))));
+  return out.filter(r => Number(r.quantity) > 0 && (bySku.has(normalizePrefinalSkuLabel(r.sku)) || unprinted.includes(r)));
 }

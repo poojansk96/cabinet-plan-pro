@@ -235,7 +235,8 @@ export default function PreFinalModule({ project, mode = 'prefinal' }: Props) {
     // Determine if a cabinet is Base or Tall type (contributes to TK8)
     const isBaseOrTall = (row: { type: string; sku: string }): boolean => {
       const t = row.type?.toLowerCase() || '';
-      if (t === 'base' || t === 'tall') return true;
+      // Every vanity family (V, VB, VSB, VSD, HAV…) counts toward its bath's toe kick.
+      if (t === 'base' || t === 'tall' || t === 'vanity') return true;
       // Fallback: check SKU prefix
       const s = row.sku.toUpperCase();
       if (/^(B|DB|SB|CB|EB|LSB?|LS)\d/.test(s)) return true;
@@ -473,7 +474,10 @@ export default function PreFinalModule({ project, mode = 'prefinal' }: Props) {
   const skuCabType: Record<string, string> = {};
   store.cabinetRows.forEach(r => {
     if (!skuTypeQty[r.sku]) skuTypeQty[r.sku] = {};
-    skuTypeQty[r.sku][r.unitType] = Math.max(skuTypeQty[r.sku][r.unitType] || 0, r.quantity);
+    // New imports: a label's kitchen and bath rows add up. Older saved data: highest row.
+    skuTypeQty[r.sku][r.unitType] = store.cabinetRoomSum
+      ? (skuTypeQty[r.sku][r.unitType] || 0) + r.quantity
+      : Math.max(skuTypeQty[r.sku][r.unitType] || 0, r.quantity);
     if (!skuCabType[r.sku]) skuCabType[r.sku] = r.type;
   });
 

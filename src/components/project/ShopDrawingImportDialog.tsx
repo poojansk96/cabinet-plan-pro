@@ -825,7 +825,8 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
           mergePrefinalExtractionPasses(allPassItems.map((pass) => expandGluedPrefinalItems(pass as ExtractedCabinetPassItem[])), planTextSkuCounts),
           textLayerText,
         ),
-        planTextItems,
+        // Catalog (Estimate) uploads keep only catalog-snapped labels, so raw printed labels are not added.
+        catalog ? [] : planTextItems,
       );
       console.log(`Page ${p}: ${fullItems.length} full-page + strips → ${merged.length} merged items`);
 

@@ -99,4 +99,39 @@ describe('Prefinal Cabinet Count: printed labels are the minimum count', () => {
     for (const sku of ['VSB303421', 'VSB27', 'PBP96', 'FDB36', 'TBC309613', 'BEPF6-34', 'VSBFD243221', 'DWRL', 'VF3']) expect(found).toContain(sku);
     for (const junk of ['DISHW24', 'HOOD30-3', 'RANGE1.30', 'A401', 'A3-11', 'B1', 'BLDG12', 'UNIT12']) expect(found).not.toContain(junk);
   });
+
+  it('a label read into two rooms but printed once per room adds up, not doubles', () => {
+    // Page 32 prints BF3 four times: two in the kitchen, two in the baths.
+    const split = reconcilePrefinalItemsWithPlanText(
+      [...weakReading(32).filter(r => r.sku !== 'BF3'),
+        { sku: 'BF3', type: 'Accessory', room: 'Kitchen', quantity: 2 }, { sku: 'BF3', type: 'Accessory', room: 'Bath', quantity: 2 }],
+      textItems(32),
+    );
+    expect(qty(split, 'BF3')).toBe(4);
+    // Page 6 prints SB36 once: the same cabinet reported in Kitchen and Bath is one cabinet.
+    const dup = reconcilePrefinalItemsWithPlanText(
+      [...weakReading(6).filter(r => r.sku !== 'SB36'),
+        { sku: 'SB36', type: 'Base', room: 'Kitchen', quantity: 1 }, { sku: 'SB36', type: 'Base', room: 'Bath', quantity: 1 }],
+      textItems(6),
+    );
+    expect(qty(dup, 'SB36')).toBe(1);
+  });
+
+  it('on a scanned page (no printed text) a two-room repeat stays one cabinet', () => {
+    const rows = reconcilePrefinalItemsWithPlanText(
+      [{ sku: 'V3021', type: 'Vanity', room: 'Bath', quantity: 1 }, { sku: 'V3021', type: 'Vanity', room: 'Kitchen', quantity: 1 }, { sku: 'B24', type: 'Base', room: 'Kitchen', quantity: 2 }],
+      [],
+    );
+    expect(qty(rows, 'V3021')).toBe(1);
+    expect(qty(rows, 'B24')).toBe(2);
+  });
+
+  it('classifies tall panels as accessories and tall cabinets as tall', () => {
+    expect(classifyPrefinalSkuLabel('TP90')).toBe('Accessory');
+    expect(classifyPrefinalSkuLabel('TP019024')).toBe('Accessory');
+    expect(classifyPrefinalSkuLabel('TP249024')).toBe('Tall');
+    expect(classifyPrefinalSkuLabel('VSB303421')).toBe('Vanity');
+    expect(classifyPrefinalSkuLabel('WR361824')).toBe('Wall');
+    expect(classifyPrefinalSkuLabel('3DB12')).toBe('Base');
+  });
 });

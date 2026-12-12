@@ -45,6 +45,9 @@ interface PrefinalData {
   unitNumbers: PrefinalUnitNumber[];
   cabinetRows: PrefinalCabinetRow[];
   cabinetUnitTypes: string[];
+  /** True once cabinets were imported with one row per room and no room duplicates: a label's
+   *  kitchen and bath rows add up. Older saved projects keep the previous highest-row display. */
+  cabinetRoomSum?: boolean;
   handleQtyPerSku: Record<string, number>;
   bidCostPerType: Record<string, number>;
   additionalCostPerType: Record<string, number>;
@@ -375,6 +378,7 @@ function loadData(projectId: string): PrefinalData {
       unitNumbers,
       cabinetRows,
       cabinetUnitTypes: dedupedCabTypes,
+      cabinetRoomSum: Boolean(parsed.cabinetRoomSum),
       handleQtyPerSku: parsed.handleQtyPerSku || {},
       bidCostPerType: parsed.bidCostPerType || {},
       additionalCostPerType: parsed.additionalCostPerType || {},
@@ -672,7 +676,7 @@ export function usePrefinalStore(projectId: string) {
       const cabinetRows = Object.values(merged).sort((a, b) =>
         a.sku.localeCompare(b.sku, undefined, { numeric: true })
       );
-      const next = { ...prev, cabinetRows };
+      const next = { ...prev, cabinetRows, cabinetRoomSum: true };
       saveData(projectId, next);
       return next;
     });
@@ -688,7 +692,7 @@ export function usePrefinalStore(projectId: string) {
   }, [projectId]);
 
   const clearCabinets = useCallback(() => {
-    commit({ ...data, cabinetRows: [], cabinetUnitTypes: [] });
+    commit({ ...data, cabinetRows: [], cabinetUnitTypes: [], cabinetRoomSum: false });
   }, [commit, data]);
 
   const clearUnits = useCallback(() => {
@@ -941,6 +945,7 @@ export function usePrefinalStore(projectId: string) {
     unitNumbers: data.unitNumbers,
     cabinetRows: data.cabinetRows,
     cabinetUnitTypes: data.cabinetUnitTypes,
+    cabinetRoomSum: Boolean(data.cabinetRoomSum),
     handleQtyPerSku: data.handleQtyPerSku,
     bidCostPerType: data.bidCostPerType,
     additionalCostPerType: data.additionalCostPerType,
