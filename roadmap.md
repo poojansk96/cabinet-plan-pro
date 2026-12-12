@@ -13,3 +13,4 @@
 - [x] Ambiguous North/South labels now use the title page (user reversed the earlier independent-pages choice).
 - [x] Management Kitchenette keeps its own column; Excel type check matches by name; Costing QTY total saved value.
 - [x] Floor plans that cannot name themselves (TYPE-39, TYPE-1) take the type from their title page; all 32 West Front plans match, upload test passed.
+- [x] Printed labels are the minimum count on every text-layer page; skipped accessories added. Matches all 20 review corrections and 7 accessory totals for West Front; upload test passed.

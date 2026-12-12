@@ -13,17 +13,22 @@ export interface PositionedPdfTextItem {
 
 // Includes legacy/manufacturer SKUs: OC oven cabinets, RW, SCB, SCW, FSH, BP12WP,
 // TEP/TEPF panels, UF/BEP/WEP/DP/SP/PNL/TKB.
-const SKU_PATTERN = /(?:(?<![0-9])[2-5]DB|\b(?:TP|WR|BER|PFTE|PWF|BP|DB|SB|SCB|SCW|CB|EB|OC|LS|LSB|RW|W|WDC|UB|WC|OH|BLB|BLW|BRW|TEPF|TEP|T|TF|UT|TC|PT|PTC|UC|V|VB|VD|VDB|VDC|FIL|BF|WF|FSH|BFFIL|WFFIL|TK|TKB|TKRUN|CM|LR|EP|FP|DWR|HA|HAV|HAVDB|HAUC|HALC|HAL|HAB|HADB|HABLB|HAOC|HASB|HACB|HAEB|HALS|HALSB|HAWDC|HAW|SA|SV|APPRON|UREP|REP|HCOC|HCUC|HCYC|HCDB|HCLS|HCBMW|HCBM|HCB|HC|HWSB|HWS|HW|HSS|HS|UF|BEP|WEP|DP|SP|PNL|B))\d[\w.\-\/]*(?:\((?:SPLIT|O|OPEN|C|CLOSED)\)|\[(?:SPLIT)\]|_SPLIT|-\((?:O|OPEN|C|CLOSED)\))?/gi;
+const SKU_PATTERN = /(?:(?<![0-9])[2-5]DB|\b(?:TP|WR|BER|PFTE|PWF|BP|DB|SB|VSB|VSD|VS|VF|BEPF|PBP|SCB|SCW|CB|EB|OC|LS|LSB|RW|W|WDC|UB|WC|OH|BLB|BLW|BRW|TEPF|TEP|T|TF|UT|TC|PT|PTC|UC|V|VB|VD|VDB|VDC|FIL|BF|WF|FSH|BFFIL|WFFIL|TK|TKB|TKRUN|CM|LR|EP|FP|DWR|HA|HAV|HAVDB|HAUC|HALC|HAL|HAB|HADB|HABLB|HAOC|HASB|HACB|HAEB|HALS|HALSB|HAWDC|HAW|SA|SV|APPRON|UREP|REP|HCOC|HCUC|HCYC|HCDB|HCLS|HCBMW|HCBM|HCB|HC|HWSB|HWS|HW|HSS|HS|UF|BEP|WEP|DP|SP|PNL|B))\d[\w.\-\/]*(?:\((?:SPLIT|O|OPEN|C|CLOSED)\)|\[(?:SPLIT)\]|_SPLIT|-\((?:O|OPEN|C|CLOSED)\))?/gi;
 const SPACED_SKU_PATTERN = /\b(BP|SCB|SCW|RW|FSH|TEPF|TEP|TF|W|B|SB|BF|WF)\s+(\d[\w.\-\/]*)\b/gi;
 // Generic cabinet/accessory fallback for unknown prefixes: 1-6 letters + a 2+ digit dimension
 // cluster + a trailing letter suffix (e.g. SCW244213R, B24R, W334213BD). Requiring a trailing
 // letter avoids capturing architectural sheet numbers (A101, S200). Appliances are still
 // excluded downstream by APPLIANCE_RE inside isValidSku.
 const GENERIC_SKU_PATTERN = /\b[A-Z]{1,6}\d{2,}[\w.\-\/]*[A-Z]\b/gi;
+// Any label printed on a 2020/ProKitchen plan: 2+ letters then a 2+ digit size, whatever the
+// manufacturer prefix (VSB303421, PBP96, FDB36, TBC309613). Appliances and sheet/unit words
+// are rejected downstream; single-letter codes (A2, B1, A401) are type/sheet numbers.
+const PRINTED_LABEL_PATTERN = /(?<![A-Z0-9.])[A-Z]{2,8}\d{2,}[\w.\-]*/gi;
+const NON_LABEL_WORD_RE = /^(UNIT|TYPE|BLDG|BUILDING|APT|STE|SUITE|RM|ROOM|FLR|FLOOR|LVL|LEVEL|ELEV|REV|DWG|SHT|SHEET|PG|PAGE|PH|JOB|PO|LOT|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC|TOIL|TUB|SHWR|LAV|HVAC)\d/i;
 const APPLIANCE_RE = /^(REF|REFRIG|REFRIGERATOR|DW(?!R)|DDW|DISHWASHER|DISHW|RANGE|HOOD|MICRO|OTR|OVEN|COOK|STOVE|MW|WM|WASHER|DRYER|FREEZER|WINE|ICE|TRASH|COMPACT|SINK|FAN|VENT|DISP|CKT)/i;
 // "3DB12" = 3-drawer base 12": a real SKU that starts with its drawer count.
 const SKU_PREFIX_RE = /^(?:[2-5](?=DB\d))?[A-Z]{1,8}\d/i;
-const NO_DIGIT_OK = /^(BP|SCRIBE|UC|APNL?-(?:DF|SDR))$/i;
+const NO_DIGIT_OK = /^(BP|SCRIBE|UC|APNL?-(?:DF|SDR)|DWR[LR])$/i;
 
 type SkuOccurrence = {
   sku: string;
@@ -50,6 +55,7 @@ function isValidSku(value: string): boolean {
   if (NO_DIGIT_OK.test(upper)) return true;
   if (APPLIANCE_RE.test(upper)) return false;
   if (/^UNIT\b/i.test(upper) || /^ELEV/i.test(upper) || /^FLOOR/i.test(upper) || /^TYPE\s/i.test(upper)) return false;
+  if (NON_LABEL_WORD_RE.test(upper)) return false;
   if (upper.includes('/') && !(/^(BLB|BLW|BRW|HABLB)\d/i.test(upper))) return false;
   if (/^X\d+$/i.test(upper)) return false;
   if (/^[A-Z]\d$/i.test(upper)) return false;
@@ -71,6 +77,7 @@ export function extractSkuMatches(text: string): string[] {
   };
   pushHits(SKU_PATTERN);
   pushHits(GENERIC_SKU_PATTERN);
+  pushHits(PRINTED_LABEL_PATTERN);
   digitHits.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
   const dedupedDigitMatches: string[] = [];
   let lastEnd = -1;
@@ -82,7 +89,7 @@ export function extractSkuMatches(text: string): string[] {
   }
 
   const spacedMatches = Array.from(text.matchAll(SPACED_SKU_PATTERN), ([, prefix, suffix]) => `${prefix}${suffix}`);
-  const noDigitMatches = text.match(/\b(BP(?!\s*\d)|SCRIBE|UC|APNL?-(?:DF|SDR))\b/gi) || [];
+  const noDigitMatches = text.match(/\b(BP(?!\s*\d)|SCRIBE|UC|APNL?-(?:DF|SDR)|DWR[LR])\b/gi) || [];
   const appronMatches: string[] = [];
   let appronMatch: RegExpExecArray | null;
   const appronPattern = /\bAPPRON\s+(\d+X\d+)\b/gi;
@@ -170,6 +177,16 @@ function pickPrimaryPlanCluster(occurrences: SkuOccurrence[]): SkuOccurrence[] {
 }
 
 export function extractPlanSkuCountsFromTextItems(textItems: PositionedPdfTextItem[]): Record<string, number> {
+  return countOccurrences(extractPlanSkuOccurrences(textItems));
+}
+
+/** Every label printed in the page's main plan area, with its position. */
+function extractPlanSkuOccurrences(textItems: PositionedPdfTextItem[]): SkuOccurrence[] {
+  return clusterPlanOccurrences(allSkuOccurrences(textItems));
+}
+
+/** Every label printed anywhere on the page, with its position. */
+function allSkuOccurrences(textItems: PositionedPdfTextItem[]): SkuOccurrence[] {
   const occurrences: SkuOccurrence[] = [];
 
   for (const item of textItems) {
@@ -184,11 +201,15 @@ export function extractPlanSkuCountsFromTextItems(textItems: PositionedPdfTextIt
     }
   }
 
-  if (occurrences.length === 0) return {};
+  return occurrences;
+}
+
+function clusterPlanOccurrences(occurrences: SkuOccurrence[]): SkuOccurrence[] {
+  if (occurrences.length === 0) return [];
 
   const primaryCluster = pickPrimaryPlanCluster(occurrences);
   if (primaryCluster.length === occurrences.length) {
-    return countOccurrences(occurrences);
+    return occurrences;
   }
 
   const bounds = getBounds(primaryCluster);
@@ -201,7 +222,7 @@ export function extractPlanSkuCountsFromTextItems(textItems: PositionedPdfTextIt
     y <= bounds.maxY + marginY,
   );
 
-  if (clusteredOccurrences.length === 0) return countOccurrences(primaryCluster);
+  if (clusteredOccurrences.length === 0) return primaryCluster;
 
   const clusteredSkus = new Set(clusteredOccurrences.map(({ sku }) => sku));
   const uniqueOutsideCluster = occurrences.filter(({ sku, x, y }) =>
@@ -209,7 +230,7 @@ export function extractPlanSkuCountsFromTextItems(textItems: PositionedPdfTextIt
     (x < bounds.minX - marginX || x > bounds.maxX + marginX || y < bounds.minY - marginY || y > bounds.maxY + marginY),
   );
 
-  return countOccurrences([...clusteredOccurrences, ...uniqueOutsideCluster]);
+  return [...clusteredOccurrences, ...uniqueOutsideCluster];
 }
 
 function isAmbiguousDirectionalUcSku(value: unknown): boolean {
@@ -565,4 +586,119 @@ export function lockPrefinalItemsToPlanText<T extends ExtractedCabinetPassItem>(
     else out.set(key, { ...item, sku: resolved });
   }
   return Array.from(out.values());
+}
+
+/** Wall / Base / Tall / Vanity / Accessory from the label's family prefix. */
+export function classifyPrefinalSkuLabel(value: unknown): string {
+  const sku = normalizePrefinalSkuLabel(value);
+  if (!sku) return 'Base';
+  if (/^(BLW|BRW)/.test(sku)) return 'Wall';
+  if (/^(RW|WR|W|WDC|UB|WC|OH|SCW)\d/.test(sku)) return 'Wall';
+  if (/^(HAW|HAWDC)\d/.test(sku)) return 'Wall';
+  if (/^HCW\d/.test(sku)) return 'Wall';
+  if (/^HW\d/.test(sku)) return 'Wall';
+  if (/^(T|UT|TC|PT|PTC|UC)(\d|$)/.test(sku)) return 'Tall';
+  if (/^OC\d/.test(sku)) return 'Tall';
+  if (/^(HALC|HAUC|HCUC|HCYC)\d/.test(sku)) return 'Tall';
+  if (/^(VF|VFIL)\d/.test(sku)) return 'Accessory';
+  if (/^(V|VB|VD|VDB|VDC|VSB|VSD|VS|VBD|VC|VSBFD)\d/.test(sku)) return 'Vanity';
+  if (/^(HAV|HAVDB)\d/.test(sku)) return 'Vanity';
+  if (/^(BP|SCRIBE|DWR[LR])$/.test(sku)) return 'Accessory';
+  if (/^(FIL|BF|WF|BFFIL|WFFIL|TK|TKRUN|CM|LR|EP|FP|DWR|TF|APPRON|UREP|REP|FSH|TEPF|TEP|PBP|BEPF|BEP|WEP)\d/.test(sku)) return 'Accessory';
+  return 'Base';
+}
+
+/**
+ * The page's own printed labels are the minimum count. On a page with a real text layer,
+ * every label printed in the plan area must appear at least as many times as it is printed:
+ * a label read once but printed twice becomes 2, and a printed label the reader skipped is
+ * added. Counts are never lowered here (a "3x" multiplier label prints once). A new or
+ * raised row takes the room of the nearest label whose room is already known.
+ */
+export function reconcilePrefinalItemsWithPlanText<T extends ExtractedCabinetPassItem>(items: T[], textItems: PositionedPdfTextItem[]): T[] {
+  if (!items.length) return items; // fixture-only pages stay empty
+  // A plain floor plan prints each cabinet once, so every printed label counts, including
+  // a bathroom drawn apart from the kitchen. When most labels are printed twice or more the
+  // sheet repeats its views (plan + elevations), and only the main plan area is counted.
+  const all = allSkuOccurrences(textItems);
+  const printed = countOccurrences(all);
+  const distinct = Object.keys(printed);
+  if (distinct.length < 3) return items;
+  const repeated = distinct.filter(sku => printed[sku] >= 2).length;
+  const repeatsViews = distinct.length >= 6 && repeated / distinct.length >= 0.7;
+  const occurrences = repeatsViews ? clusterPlanOccurrences(all) : all;
+
+  const out: T[] = items.map(item => ({ ...item }));
+  const rowsBySku = new Map<string, T[]>();
+  for (const row of out) {
+    const sku = normalizePrefinalSkuLabel(row.sku);
+    if (!sku) continue;
+    rowsBySku.set(sku, [...(rowsBySku.get(sku) ?? []), row]);
+  }
+  const roomOf = (row: T) => String(row.room || 'Kitchen');
+  const anchors: Array<SkuOccurrence & { room: string }> = [];
+  for (const o of occurrences) {
+    const rooms = new Set((rowsBySku.get(o.sku) ?? []).map(roomOf));
+    if (rooms.size === 1) anchors.push({ ...o, room: [...rooms][0] });
+  }
+  const inferRoom = (o: SkuOccurrence): string => {
+    let best: { room: string; d: number } | null = null;
+    for (const a of anchors) {
+      if (a.sku === o.sku) continue;
+      const d = (a.x - o.x) ** 2 + (a.y - o.y) ** 2;
+      if (!best || d < best.d) best = { room: a.room, d };
+    }
+    const isVanity = classifyPrefinalSkuLabel(o.sku) === 'Vanity';
+    // A vanity is never a kitchen cabinet, whatever label happens to sit nearest.
+    if (best && !(isVanity && best.room === 'Kitchen')) return best.room;
+    return isVanity ? 'Bath' : 'Kitchen';
+  };
+
+  const bySku = new Map<string, SkuOccurrence[]>();
+  for (const o of occurrences) bySku.set(o.sku, [...(bySku.get(o.sku) ?? []), o]);
+
+  // Vanities first: once placed, they tell the fillers and panels beside them which room they are in.
+  const ordered = [...bySku.entries()].sort(([a], [b]) =>
+    Number(classifyPrefinalSkuLabel(b) === 'Vanity') - Number(classifyPrefinalSkuLabel(a) === 'Vanity'));
+  for (const [sku, occs] of ordered) {
+    const rows = rowsBySku.get(sku) ?? [];
+    const wasMissing = rows.length === 0;
+    const existing = rows.reduce((sum, r) => sum + Math.max(1, Number(r.quantity) || 1), 0);
+    let deficit = occs.length - existing;
+    if (deficit <= 0) continue;
+
+    const printedByRoom = new Map<string, number>();
+    for (const o of occs) {
+      const room = inferRoom(o);
+      printedByRoom.set(room, (printedByRoom.get(room) ?? 0) + 1);
+    }
+    const gaps = [...printedByRoom.entries()]
+      .map(([room, printed]) => {
+        const row = rows.find(r => roomOf(r) === room);
+        return { room, row, gap: printed - (row ? Math.max(1, Number(row.quantity) || 1) : 0) };
+      })
+      .filter(g => g.gap > 0)
+      .sort((a, b) => b.gap - a.gap);
+    const raise = (room: string, row: T | undefined, by: number) => {
+      if (row) row.quantity = Math.max(1, Number(row.quantity) || 1) + by;
+      else {
+        const created = { sku, type: classifyPrefinalSkuLabel(sku), room, quantity: by } as unknown as T;
+        out.push(created);
+        rows.push(created);
+        rowsBySku.set(sku, rows);
+      }
+    };
+    for (const g of gaps) {
+      if (deficit <= 0) break;
+      const by = Math.min(g.gap, deficit);
+      raise(g.room, g.row ?? rows.find(r => roomOf(r) === g.room), by);
+      deficit -= by;
+    }
+    if (deficit > 0) raise(rows[0] ? roomOf(rows[0]) : inferRoom(occs[0]), rows[0], deficit);
+    if (wasMissing) {
+      const rooms = new Set(rows.map(roomOf));
+      if (rooms.size === 1) for (const o of occs) anchors.push({ ...o, room: [...rooms][0] });
+    }
+  }
+  return out;
 }

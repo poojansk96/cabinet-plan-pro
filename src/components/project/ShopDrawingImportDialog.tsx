@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { FileUp, X, Loader2, CheckCircle, AlertCircle, Sparkles, Trash2, FilePlus, FileText } from 'lucide-react';
 import type { CabinetType, Room } from '@/types/project';
-import { extractPlanSkuCountsFromTextItems, mergePrefinalExtractionPasses, expandGluedPrefinalItems, lockPrefinalItemsToPlanText, type ExtractedCabinetPassItem } from '@/lib/prefinalCabinetMerge';
+import { extractPlanSkuCountsFromTextItems, reconcilePrefinalItemsWithPlanText, mergePrefinalExtractionPasses, expandGluedPrefinalItems, lockPrefinalItemsToPlanText, type ExtractedCabinetPassItem } from '@/lib/prefinalCabinetMerge';
 import { extractPrefinalCabinetPageLabelFromText, extractPrefinalUnitTypeLabelFromText, hasResidentialPrefinalUnitTypeHint, isGenericPrefinalCabinetPageLabel, resolvePrefinalCabinetTypeForPage, applyPrefinalCoverType } from '@/lib/prefinalCabinetPageLabels';
 import { toast } from 'sonner';
 import { startExtraction, useExtractionJobByType, clearExtractionJob } from '@/hooks/useExtractionStore';
@@ -643,6 +643,8 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
       // Extract text layer from the PDF page for cross-referencing
       let pageText = '';
       let planTextSkuCounts: Record<string, number> = {};
+      // Positioned text of the page's real text layer (empty for scanned pages).
+      let planTextItems: Array<{ str?: string; transform?: number[] }> = [];
       try {
         const textContent = await page.getTextContent();
         const textItems = Array.isArray(textContent.items) ? textContent.items : [];
@@ -650,7 +652,8 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
           .map((item: any) => item.str)
           .filter((s: string) => s.trim().length > 0)
           .join(' ');
-        planTextSkuCounts = extractPlanSkuCountsFromTextItems(textItems as Array<{ str?: string; transform?: number[] }>);
+        planTextItems = textItems as Array<{ str?: string; transform?: number[] }>;
+        planTextSkuCounts = extractPlanSkuCountsFromTextItems(planTextItems);
       } catch (e) {
         console.warn(`Text extraction failed for page ${p}:`, e);
       }
@@ -815,9 +818,14 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
 
       // ── Merge all passes: MAX qty per SKU+room ──
       // Every label must be printed on the page's own text layer (no made-up / partial SKUs).
-      const merged = lockPrefinalItemsToPlanText(
-        mergePrefinalExtractionPasses(allPassItems.map((pass) => expandGluedPrefinalItems(pass as ExtractedCabinetPassItem[])), planTextSkuCounts),
-        textLayerText,
+      // Then the page's own printed labels set the minimum: printed twice = at least 2,
+      // and a printed label the reader skipped is added.
+      const merged = reconcilePrefinalItemsWithPlanText(
+        lockPrefinalItemsToPlanText(
+          mergePrefinalExtractionPasses(allPassItems.map((pass) => expandGluedPrefinalItems(pass as ExtractedCabinetPassItem[])), planTextSkuCounts),
+          textLayerText,
+        ),
+        planTextItems,
       );
       console.log(`Page ${p}: ${fullItems.length} full-page + strips → ${merged.length} merged items`);
 

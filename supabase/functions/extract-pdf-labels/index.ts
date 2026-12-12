@@ -320,7 +320,7 @@ const APPLIANCE_RE = /^(REF|REFRIG|REFRIGERATOR|DW(?!R)|DDW|DISHWASHER|DISHW|RAN
 // Relaxed: accept any 1-8 letter prefix followed by a digit (catches manufacturer-specific SKUs like HAV, HALC)
 // "3DB12" = 3-drawer base 12" — a real SKU that starts with its drawer count.
 const SKU_PREFIX_RE = /^(?:[2-5](?=DB\d))?[A-Z]{1,8}\d/i;
-const NO_DIGIT_OK = /^(BP|SCRIBE|UC|APNL?-(?:DF|SDR))$/i;
+const NO_DIGIT_OK = /^(BP|SCRIBE|UC|APNL?-(?:DF|SDR)|DWR[LR])$/i;
 const SHORT_ACCESSORY_STRIP_SKU_RE = /^(?:DWR|BF|FIL|CM|EP|FP|LR|RW|FSH|SCB|TEPF?|BP)\d(?:[A-Z0-9.\-\/]*)$/i;
 const STRONG_STRIP_SKU_RE = /^(?:UC|BP|SCRIBE|APNL?-(?:DF|SDR)|APPRON|UREP|REP|(?:DWR|BF|FIL|CM|EP|FP|LR|RW|FSH|SCB|TEPF?|BP)\d(?:[A-Z0-9.\-\/]*)|(?:W|B|T|V|OC)\d{2,}[A-Z0-9.\-\/]*|[A-Z]{2,8}\d[A-Z0-9.\-\/]{2,})$/i;
 const SPLIT_SUFFIX_RE = /(?:\((?:SPLIT)\)|\[(?:SPLIT)\]|_SPLIT)$/i;
@@ -977,7 +977,7 @@ THINK LIKE A HUMAN ESTIMATOR DOING A REAL TAKEOFF, NOT LIKE AN OCR ENGINE:
 - Walk the plan room by room, wall by wall, exactly as an estimator would: start at one corner, follow the run left→right, and account for EVERY rectangle drawn. If a cabinet box is drawn, it HAS a label — find it (it may be rotated, tiny, faint, or placed outside the box with a leader line).
 - Before you answer, check your own list against the drawing: every drawn cabinet/vanity/filler/panel box must map to exactly one reported SKU. If a box has no SKU in your list, go back and read its label again.
 - Never invent a code, and never "clean up" a code. Report what is printed, then rely on the catalog below to confirm it is a real product.
-- Accessories are part of the takeoff and are the most commonly missed items: fillers (BF/WF/FIL/F##), toe kick (TK/TKRUN), crown (CM), light rail (LR), scribe, end/finished panels (EP/FP/BP/APN/APNL/TEP/TEPF/TF), dishwasher panels, drawer stacks (DWR), apron fronts (APPRON). Count each printed label.
+- Accessories are part of the takeoff and are the most commonly missed items: fillers (BF/WF/FIL/F##), toe kick (TK/TKRUN), crown (CM), light rail (LR), scribe, end/finished panels (EP/FP/BP/APN/APNL/TEP/TEPF/TF), dishwasher return panels (DWRL/DWRR), refrigerator/tall panels (TP90, TP019024), base end panels (BEP013424), back panels (PBP96), vanity fillers (VF3), drawer stacks (DWR), apron fronts (APPRON). Count each printed label: a label printed twice on the plan is quantity 2.
 - USCD naming logic (use it to sanity-check what you read): letters = product family, digits = width then height (then depth if a third pair), trailing letters = options, -L/-R = hinge/hand. A code must be dimensionally sensible (e.g. W3030 = 30" wide 30" high wall; B24 = 24" base). If your reading is not dimensionally sensible, re-read the digits (common confusions: 3↔8, 5↔6, 0↔8, 1↔7, B↔8, S↔5, O↔0, I/l↔1).
 ${catalogList.length ? `
 VALID US CABINET DEPOT SKU VOCABULARY (${catalogList.length} codes). A label you read SHOULD match one of these (a "-L"/"-R" hand suffix may be added):
@@ -1494,6 +1494,7 @@ RULES:
       items = reassembled;
     }
 
+    const printedLabelTokens = new Set((String(pageText || '').toUpperCase().match(/[A-Z]{1,8}\d[A-Z0-9.\-]*/g) ?? []).map((t) => normalizeSkuLabel(t)));
     // Filter out SKUs that don't match any known cabinet prefix pattern
     // and are not confirmed by the text layer (prevents fabricated SKUs like PSX23H)
     items = items.filter((item) => {
@@ -1508,6 +1509,9 @@ RULES:
       SKU_PATTERN.lastIndex = 0;
       if (NO_DIGIT_OK.test(item.sku)) return true;
       if (textLayerSkuSet.has(item.sku)) return true;
+      // A label printed verbatim on this page's own text layer is real whatever its
+      // manufacturer prefix (TP90, PBP96, VF3, BEP013424); appliances are still excluded.
+      if (printedLabelTokens.has(item.sku) && !APPLIANCE_RE.test(item.sku)) return true;
       // Check prefix match in text layer
       for (const tlSku of textLayerSkuSet) {
         if (item.sku.startsWith(tlSku) || tlSku.startsWith(item.sku)) return true;

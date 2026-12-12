@@ -8,3 +8,5 @@
 - PDF upload paths load the pdfjs-dist worker either with a `?url` import or from the CDN at `pdfjsLib.version`; never `new URL(..., import.meta.url)`, which the preview cannot resolve.
 - Prefinal common-area pages with a named kitchenette title and no residential type hint keep their own Cabinet Count column even without a Unit Count row; bare room words never do.
 - The Prefinal Excel Type Order Check matches Cabinet Count types to Unit Count headers by name, never by column position, so one missing type cannot flag the rest.
+- Prefinal Cabinet Count ends each text-layer page with `reconcilePrefinalItemsWithPlanText`: printed labels are the minimum quantity and skipped printed labels are added (never lowered; empty pages stay empty; sheets that repeat views use the plan cluster), so results do not depend on a prefix whitelist or on the reader's counting.
+- `classifyPrefinalSkuLabel` in `src/lib/prefinalCabinetMerge.ts` is the single client classifier for Prefinal SKU families; the store delegates to it.

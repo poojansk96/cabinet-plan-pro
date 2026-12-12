@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { matchPrefinalCabinetUnitType } from '@/lib/prefinalCabinetPageLabels';
+import { classifyPrefinalSkuLabel } from '@/lib/prefinalCabinetMerge';
 
 export interface PrefinalUnitNumber {
   name: string;
@@ -93,23 +94,7 @@ function normalizeCabinetSku(value: string): string {
     .replace(/\s+/g, '');
 }
 
-function classifyPrefinalCabinetSku(value: string): string {
-  const sku = normalizeCabinetSku(value);
-  if (!sku) return 'Base';
-  if (/^(BLW|BRW)/i.test(sku)) return 'Wall';
-  if (/^(W|WDC|UB|WC|OH)\d/i.test(sku)) return 'Wall';
-  if (/^(HAW|HAWDC)\d/i.test(sku)) return 'Wall';
-  if (/^HCW\d/i.test(sku)) return 'Wall';
-  if (/^HW\d/i.test(sku)) return 'Wall';
-  if (/^(T|UT|TC|PT|PTC|UC)(\d|$)/i.test(sku)) return 'Tall';
-  if (/^(HALC|HAUC|HCUC|HCYC)\d/i.test(sku)) return 'Tall';
-  if (/^(V|VB|VD|VDB|VDC)\d/i.test(sku)) return 'Vanity';
-  if (/^(HAV|HAVDB)\d/i.test(sku)) return 'Vanity';
-  if (/^(BP|SCRIBE)$/i.test(sku)) return 'Accessory';
-  if (/^(FIL|BF|WF|BFFIL|WFFIL|TK|TKRUN|CM|LR|EP|FP|DWR|TF|APPRON|UREP|REP)\d/i.test(sku)) return 'Accessory';
-  if (/^(HAB|HADB|HAOC|HASB|HACB|HAEB|HALS|HALSB|HCDB|HCLS|HWSB|HWS)\d/i.test(sku)) return 'Base';
-  return 'Base';
-}
+const classifyPrefinalCabinetSku = (value: string): string => classifyPrefinalSkuLabel(value);
 
 function normalizeStoredCabinetRow(row: any, knownTypes: string[]): PrefinalCabinetRow {
   const sku = normalizeCabinetSku(row?.sku);
