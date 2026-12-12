@@ -5,4 +5,4 @@
 - Prefinal Cabinet Count locks each page's labels to that page's own PDF text layer (glued labels split, unique partial labels snapped, unprinted labels dropped) so vision/strip passes cannot invent SKUs; raster-only pages skip the lock.
 - Prefinal Cabinet Count rows carry their page text so the import step re-matches each page against the Unit Count names saved at import time; names captured when the background upload started may be stale.
 - Prefinal numeric type labels match only unique saved owners (including grouped codes); missing regions never use adjacent covers and ambiguous owners remain unassigned.
-- Every PDF upload path that uses the installed pdfjs-dist imports its worker with `?url` (never `new URL(..., import.meta.url)`), so preview and published builds resolve the same worker version.
+- PDF upload paths load the pdfjs-dist worker either with a `?url` import or from the CDN at `pdfjsLib.version`; never `new URL(..., import.meta.url)`, which the preview cannot resolve.
