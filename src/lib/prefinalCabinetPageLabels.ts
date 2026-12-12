@@ -32,7 +32,7 @@ export function extractPrefinalUnitTypeLabelFromText(pageText: string): string |
 }
 
 const TYPE_SUFFIX_RE = '(?:-(?:AS|ADA|MIRROR|REV|ALT|OPTION))*';
-const TYPE_CODE_RE = new RegExp(`^[A-Z]{1,3}(?:\\d{1,2}(?:\\.\\d)?)?${TYPE_SUFFIX_RE}$`);
+const TYPE_CODE_RE = new RegExp(`^(?:[A-Z]{1,3}(?:\\d{1,2}(?:\\.\\d)?)?|\\d{1,2}(?:\\.\\d)?)${TYPE_SUFFIX_RE}$`);
 const NON_CODE_WORDS = new Set(['TYPE', 'NO', 'NUM', 'NUMBER', 'PLAN', 'PLANS', 'MIX', 'A', 'I']);
 
 /** Strips "TYPE - UNIT" style prefixes and letter-hyphen-digit gaps: "TYPE - UNIT A-3" -> "A3". */
@@ -64,7 +64,7 @@ function savedNamePattern(core: string): RegExp | null {
     ? `\\(\\s*${t.slice(1, -1).trim().split(/\s+/).map(escapeRe).join('\\s*')}\\s*\\)`
     : escapeRe(t)).join('[\\s\\-/]*');
   // A bare name needs to be distinctive: "STUDIO 1", "ST - STUDIO" — never a room word alone.
-  const distinctive = tokens.includes('STUDIO')
+  const distinctive = /^(?:MANAGEMENT|COMMUNITY|LEASING)\s+KITCHENETTE$/.test(core) || tokens.includes('STUDIO')
     || (tokens.some(t => /^[A-Z]{4,}$/.test(t)) && tokens.some(t => /^\d/.test(t)));
   const prefix = distinctive ? '' : '(?:UNIT|TYPE)[\\s:-]*';
   return new RegExp(`(?<![A-Z0-9.])${prefix}${body}(?![A-Z0-9]|\\.\\d)`);
@@ -104,6 +104,13 @@ function savedTypeCodes(saved: string): string[] {
   const codes = new Set<string>([full]);
   const base = full.replace(/\([^)]*\)$/, '');
   codes.add(base);
+  // Region-less numeric labels may resolve only when one saved name owns them.
+  const numbered = savedNameCore(saved).match(/^(?:(?:NORTH|SOUTH|EAST|WEST)\s+)?TYPE[\s-]+(\d{1,2}(?:\s*\/\s*\d{1,2})*)$/);
+  if (numbered) {
+    const group = numbered[1].replace(/\s/g, '');
+    codes.add(group);
+    group.split('/').forEach(code => codes.add(code));
+  }
   for (const alt of base.split('/').filter(Boolean)) {
     codes.add(alt);
     codes.add(alt.replace(/^([A-Z]{1,3})-(\d)/, '$1$2'));
@@ -122,7 +129,7 @@ export function matchPrefinalCabinetUnitType(raw: string, knownTypes: string[]):
   if (exact) return exact;
   // A floor plan may print only one complete code of the saved name (parenthesis,
   // "A1 / A1.1" alternatives, "ST - STUDIO" descriptor). Only a unique owner counts.
-  if (!TYPE_CODE_RE.test(incoming)) return null;
+  if (!TYPE_CODE_RE.test(incoming) && !/^\d{1,2}(?:\/\d{1,2})+$/.test(incoming)) return null;
   const candidates = knownTypes.filter(t => savedTypeCodes(t).includes(incoming));
   return candidates.length === 1 ? candidates[0] : null;
 }
@@ -140,6 +147,14 @@ function letterOnlySheetCodes(pageText: string): string[] {
 export function resolvePrefinalCabinetTypeForPage(pageText: string, aiType: string, knownTypes: string[]): string {
   const printed = findSavedPrefinalTypeOnPage(pageText, knownTypes);
   if (printed) return printed;
+  const text = normalizePageText(pageText);
+  // Kitchen/unit titles are residential identities; bath-type callouts are not.
+  const numericLabels = [...text.matchAll(/\b(?:(?:UNIT[\s-]+)?TYPE|UNIT[\s-]+TYPE)[\s-]+(\d{1,2}(?:\s*\/\s*\d{1,2})*)(?![\d/])/g)]
+    .filter(m => !/\b(?:ADA|BATH|BATHROOM)[\s-]*$/.test(text.slice(0, m.index)))
+    .map(m => m[1].replace(/\s/g, ''));
+  const numericHits = [...new Set(numericLabels.map(code => matchPrefinalCabinetUnitType(code, knownTypes)).filter(Boolean))];
+  if (numericHits.length === 1) return numericHits[0]!;
+  if (numericLabels.length > 0) return 'Unassigned';
   const sheet = extractPrefinalUnitTypeLabelFromText(pageText);
   const raw = sheet || aiType;
   const known = matchPrefinalCabinetUnitType(raw, knownTypes);
@@ -151,7 +166,7 @@ export function resolvePrefinalCabinetTypeForPage(pageText: string, aiType: stri
     }
   }
   // A project with residential types must not acquire room-name/partial-type columns.
-  if (knownTypes.some(t => extractPrefinalUnitTypeLabelFromText(t))) return 'Unassigned';
+  if (knownTypes.some(t => extractPrefinalUnitTypeLabelFromText(t) || /\bTYPE[\s-]+\d/.test(normalizePageText(t)))) return 'Unassigned';
   return raw || 'Unassigned';
 }
 

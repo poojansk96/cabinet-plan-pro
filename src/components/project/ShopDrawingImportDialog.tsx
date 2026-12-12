@@ -5,6 +5,7 @@ import { extractPlanSkuCountsFromTextItems, mergePrefinalExtractionPasses, expan
 import { extractPrefinalCabinetPageLabelFromText, extractPrefinalUnitTypeLabelFromText, hasResidentialPrefinalUnitTypeHint, isGenericPrefinalCabinetPageLabel, resolvePrefinalCabinetTypeForPage } from '@/lib/prefinalCabinetPageLabels';
 import { toast } from 'sonner';
 import { startExtraction, useExtractionJobByType, clearExtractionJob } from '@/hooks/useExtractionStore';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 const EDGE_FUNCTION_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/extract-pdf-labels`;
 
@@ -1013,7 +1014,7 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
       try {
         update({ statusText: 'Loading PDF library…' });
         const pdfjsLib = (await import('pdfjs-dist')) as any;
-        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+        pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
         let totalPagesCount = 0;
         for (const file of files) {
@@ -1103,7 +1104,7 @@ export default function ShopDrawingImportDialog({ unitType, knownUnitTypes = [],
     setStep('processing');
     try {
       const pdfjsLib = (await import('pdfjs-dist')) as any;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       let newRows: LabelRow[] = [];
       const newTypes: string[] = [];
       for (const file of files) {
