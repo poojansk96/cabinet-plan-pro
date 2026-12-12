@@ -1,3 +1,4 @@
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { FileUp, X, Loader2, CheckCircle, AlertCircle, Sparkles, Trash2, FileText, Search, Users, LayoutGrid } from 'lucide-react';
 import { toast } from 'sonner';
@@ -132,7 +133,7 @@ export default function CombinedImportDialog({ onImport, onClose }: Props) {
     try {
       setProcessingStatus('Loading PDF library…');
       const pdfjsLib = (await import('pdfjs-dist')) as any;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
       // Load all PDFs and count pages
       const pdfs: { file: File; pdf: any }[] = [];

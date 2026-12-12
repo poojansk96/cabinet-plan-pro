@@ -1,3 +1,4 @@
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { FileUp, X, Loader2, CheckCircle, AlertCircle, Sparkles, Trash2, Ruler, FilePlus, FileText } from 'lucide-react';
 import type { Cabinet, CabinetType, Room } from '@/types/project';
@@ -174,10 +175,7 @@ export default function CabinetPDFImportDialog({ unitType, onImport, onClose }: 
     try {
       update({ statusText: 'Loading PDF library…', progress: 5 });
       const pdfjsLib = (await import('pdfjs-dist')) as any;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-        'pdfjs-dist/build/pdf.worker.min.mjs',
-        import.meta.url
-      ).toString();
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
       const allCabinets: Record<string, CabinetRow> = {};
       let filesProcessed = 0;
@@ -230,10 +228,7 @@ export default function CabinetPDFImportDialog({ unitType, onImport, onClose }: 
     setStep('processing');
     try {
       const pdfjsLib = (await import('pdfjs-dist')) as any;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-        'pdfjs-dist/build/pdf.worker.min.mjs',
-        import.meta.url
-      ).toString();
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
       const newCabinets: CabinetRow[] = [];
       for (const file of newFiles) {

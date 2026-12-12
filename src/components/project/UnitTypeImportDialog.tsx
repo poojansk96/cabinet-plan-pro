@@ -1,3 +1,4 @@
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { FileUp, X, Loader2, CheckCircle, AlertCircle, Sparkles, Trash2, LayoutGrid, FileText, Search, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -185,7 +186,7 @@ export default function UnitTypeImportDialog({ onImport, onClose, prefinalPerson
     try {
       update({ progress: 8, statusText: 'Loading PDF library…' });
       const pdfjsLib = (await import('pdfjs-dist')) as any;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
       // Track every sighting of each unit across pages
       const sightings: Map<string, PageSighting[]> = new Map();
